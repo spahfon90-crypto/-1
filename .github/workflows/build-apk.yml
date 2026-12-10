@@ -1,1 +1,106 @@
+name: Build APK
 
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build Android APK
+        run: |
+          set -e
+          mkdir -p www
+          cp index.html www/index.html
+          if [ -f icon.png ]; then
+            cp icon.png www/icon.png
+          fi
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem
+          npx cap init "AlShami Masarefi" "com.alshami.masarefi" --web-dir=www
+          npx cap add android
+          python3 - << 'EOF'
+          import os, re, shutil
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  mtxt = f.read()
+              perms = [
+                  '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />',
+                  '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />',
+              ]
+              for p in perms:
+                  if p not in mtxt:
+                      mtxt = mtxt.replace("<application", f"    {p}\n\n    <application", 1)
+              mtxt = re.sub(
+                  r'<application\b([^>]*)>',
+                  lambda m: m.group(0) if 'android:requestLegacyExternalStorage' in m.group(1) else f'<application android:requestLegacyExternalStorage="true"{m.group(1)}>',
+                  mtxt,
+                  count=1,
+              )
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(mtxt)
+
+          strings_path = "android/app/src/main/res/values/strings.xml"
+          if os.path.exists(strings_path):
+              with open(strings_path, "r", encoding="utf-8") as f:
+                  txt = f.read()
+              new_tag = '<string name="app_name">المحاسب الشخصي</string>'
+              if '<string name="app_name">' in txt:
+                  txt = re.sub(r'<string name="app_name">.*?</string>', new_tag, txt)
+              else:
+                  txt = txt.replace("</resources>", f"    {new_tag}\n</resources>")
+              with open(strings_path, "w", encoding="utf-8") as f:
+                  f.write(txt)
+
+          if os.path.exists("icon.png"):
+              try:
+                  from PIL import Image
+                  base = Image.open("icon.png").convert("RGB")
+                  sizes = {
+                      "mipmap-mdpi": 48,
+                      "mipmap-hdpi": 72,
+                      "mipmap-xhdpi": 96,
+                      "mipmap-xxhdpi": 144,
+                      "mipmap-xxxhdpi": 192,
+                  }
+                  for folder, px in sizes.items():
+                      d = f"android/app/src/main/res/{folder}"
+                      os.makedirs(d, exist_ok=True)
+                      resized = base.resize((px, px), Image.Resampling.LANCZOS)
+                      for fn in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+                          resized.save(os.path.join(d, fn), format="PNG")
+              except Exception as err:
+                  print("PIL resize fallback:", err)
+                  for folder in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
+                      d = f"android/app/src/main/res/{folder}"
+                      os.makedirs(d, exist_ok=True)
+                      for fn in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+                          shutil.copyfile("icon.png", os.path.join(d, fn))
+          EOF
+          npx cap copy android
+          cd android
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alshami-masarefi-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
