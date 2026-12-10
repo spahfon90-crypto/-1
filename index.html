@@ -32,7 +32,6 @@
             background-color: var(--bg-gray);
             color: var(--text-dark);
             height: 100vh;
-            height: 100dvh;
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -42,7 +41,6 @@
             display: none;
             flex-direction: column;
             height: 100vh;
-            height: 100dvh;
             width: 100%;
         }
 
@@ -187,6 +185,17 @@
             font-weight: bold;
         }
 
+        .summary-ops-mid {
+            font-size: 13px;
+            font-weight: bold;
+            color: #1f3a2d;
+            background: rgba(255, 255, 255, 0.65);
+            padding: 4px 11px;
+            border-radius: 20px;
+            white-space: nowrap;
+            direction: ltr;
+        }
+
         .summary-amount {
             font-size: 21px;
             direction: ltr;
@@ -231,6 +240,8 @@
 
         .btn-out .split-btn-main { background-color: var(--red-btn); }
         .btn-out .split-btn-side { background-color: var(--orange-light); }
+
+
 
         .tx-row-1 {
             font-size: 17px;
@@ -299,18 +310,14 @@
 
         .tx-card {
             padding: 14px 14px;
-            border-bottom: 1px solid #c4c4c4;
-            background-color: #e3e3e3;
+            border-bottom: 1px solid var(--border-color);
+            background-color: var(--bg-gray);
             cursor: pointer;
             transition: background-color 0.15s ease;
         }
 
-        .tx-card:nth-child(even) {
-            background-color: #dadada;
-        }
-
         .tx-card:active {
-            background-color: #c8d8ce;
+            background-color: #cfcfcf;
         }
 
         .bottom-bar-3 {
@@ -559,6 +566,16 @@
             display: inline-block;
         }
 
+        .opening-ref-card {
+            background-color: #f3ece8;
+            border-right: 4px solid #5c4033;
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
         .quick-nav-strip {
             background-color: #e8e4dc;
             padding: 6px 10px;
@@ -598,10 +615,7 @@
 
     <div id="home-screen" class="screen active">
         <div class="app-bar">
-            <div style="display:flex; align-items:center; gap:8px;">
-                <img src="icon.png" alt="أيقونة المحاسب" style="width:32px; height:32px; border-radius:9px; object-fit:cover; border:1.5px solid #228a5c; box-shadow:0 1px 3px rgba(0,0,0,0.14);">
-                <h1>المحاسب</h1>
-            </div>
+            <h1>المحاسب</h1>
             <div style="display:flex; gap:4px; position:relative;">
                 <button type="button" class="icon-btn" onclick="toggleSearch()" title="بحث">🔍</button>
                 <button type="button" class="icon-btn" onclick="toggleHomeMenu()" title="القائمة">⋮</button>
@@ -892,6 +906,7 @@
         let subFilterMovement = 'ALL';
         let longPressTimer = null;
 
+        // رصيد الحساب الفرعي = صافي حركاته (وارد ناقص منصرف) بدون حساب سابق
         function getTxSubNet(tx) {
             if (!tx || !Array.isArray(tx.subTransactions)) return 0;
             let net = 0;
@@ -903,6 +918,7 @@
             return net;
         }
 
+        // إذا كانت للعملية حركات فرعية، فمبلغها في الشاشة الرئيسية هو رصيد الحساب الفرعي نفسه؛ وإلا فمبلغها الأساسي
         function getTxEffectiveAmount(tx) {
             if (tx && Array.isArray(tx.subTransactions) && tx.subTransactions.length > 0) {
                 return Math.abs(getTxSubNet(tx));
@@ -1034,7 +1050,7 @@
             finalEl.innerText = subBalance;
             finalEl.className = subBalance >= 0 ? 'text-green' : 'text-red';
 
-            const filteredSubs = subs.filter(s => subFilterMovement === 'ALL' || s.type === subFilterMovement);
+            let filteredSubs = subs.filter(s => subFilterMovement === 'ALL' || s.type === subFilterMovement);
 
             let running = 0;
             const enriched = filteredSubs.map((s, idx) => {
@@ -1066,7 +1082,7 @@
             const listEl = document.getElementById('sub-transactions-list');
             listEl.innerHTML = '';
 
-            [...enriched].reverse().forEach(s => {
+            enriched.reverse().forEach(s => {
                 const opColorClass = s.type === 'in' ? 'text-green' : 'text-red';
                 const balColorClass = s.cumulative >= 0 ? 'bal-pos' : 'bal-neg';
                 const signedSubAmt = s.type === 'in' ? `+${s.amount}` : `-${s.amount}`;
@@ -1096,7 +1112,7 @@
             const subs = parentTx.subTransactions || [];
             let csvContent = "\uFEFF";
             csvContent += "الرقم,التفاصيل,النوع,المبلغ,التاريخ,المجال,المبلغ التراكمي\n";
-            csvContent += `0,"الرصيد الافتتاحي (${(parentTx.desc || 'العملية').replace(/"/g, '""')})",رصيد افتتاحي,${baseAmt},${parentTx.date},${parentTx.category},${baseAmt}\n`;
+            csvContent += `0,"الرصيد الافتتاحي (${parentTx.desc || 'العملية'})",رصيد افتتاحي,${baseAmt},${parentTx.date},${parentTx.category},${baseAmt}\n`;
 
             let running = baseAmt;
             subs.forEach((s, idx) => {
@@ -1108,14 +1124,13 @@
             });
 
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const safeTitle = (parentTx.desc || 'عملية').replace(/[\\/:*?"<>|]/g, '_');
-            const fileName = `فرعي_${safeTitle}_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.csv`;
+            const fileName = `فرعي_${parentTx.desc || 'عملية'}_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.csv`;
             saveOrShareFile(blob, fileName, 'text/csv;charset=utf-8;');
         }
 
         let calcExpression = '';
 
-        const UI_STATE_KEY = 'personal_accountant_ui_state_v14';
+        const UI_STATE_KEY = 'personal_accountant_ui_state_v18';
         let isUnlockedSession = false;
 
         function persistUiState(activeScreenId) {
@@ -1447,11 +1462,7 @@
             const container = document.getElementById('cat-filter-options');
             container.innerHTML = `<div class="modal-list-item" style="font-weight:bold;" onclick="selectCategoryFilter('ALL')">الكل</div>`;
             appData.categories.forEach(cat => {
-                const div = document.createElement('div');
-                div.className = 'modal-list-item';
-                div.textContent = cat;
-                div.onclick = () => selectCategoryFilter(cat);
-                container.appendChild(div);
+                container.innerHTML += `<div class="modal-list-item" onclick="selectCategoryFilter('${cat}')">${cat}</div>`;
             });
             document.getElementById('cat-filter-modal').classList.add('show');
         }
@@ -1486,23 +1497,28 @@
             });
 
             let runningBalance = 0;
+            let filteredNetSum = 0;
             let filteredGrossOps = 0;
 
-            const enriched = filtered.map((tx) => {
+            const enriched = filtered.map((tx, idx) => {
                 const val = getTxEffectiveAmount(tx);
                 const effType = getTxEffectiveType(tx);
                 filteredGrossOps += val;
                 if (filterMovement === 'in') {
                     runningBalance += val;
+                    filteredNetSum += val;
                 } else if (filterMovement === 'out') {
                     runningBalance -= val;
+                    filteredNetSum -= val;
                 } else {
                     const signed = effType === 'in' ? val : -val;
                     runningBalance += signed;
+                    filteredNetSum += signed;
                 }
                 return { ...tx, effectiveAmount: val, effectiveType: effType, subCount: (tx.subTransactions || []).length, cumulative: runningBalance };
             });
 
+            // حساب الرصيد الإجمالي للحساب (أو المجال المحدد) ليبقى واضحاً بجانب مجموع العمليات المعروضة
             let overallAccountBalance = 0;
             acc.transactions.forEach(tx => {
                 if (filterCategory !== 'ALL' && tx.category !== filterCategory) return;
@@ -1528,7 +1544,7 @@
                 sumVal.className = overallAccountBalance >= 0 ? 'summary-amount text-green' : 'summary-amount text-red';
             }
 
-            [...enriched].reverse().forEach(tx => {
+            enriched.reverse().forEach(tx => {
                 const opColorClass = tx.effectiveType === 'in' ? 'text-green' : 'text-red';
                 const balColorClass = tx.cumulative >= 0 ? 'bal-pos' : 'bal-neg';
                 const signedAmountText = tx.effectiveType === 'in' ? `+${tx.effectiveAmount}` : `-${tx.effectiveAmount}`;
@@ -1792,103 +1808,46 @@
             });
 
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const safeAccName = acc.name.replace(/[\\/:*?"<>|]/g, '_');
-            const fileName = `${safeAccName}_${filterCategory}_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.csv`;
+            const fileName = `${acc.name}_${filterCategory}_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.csv`;
             saveOrShareFile(blob, fileName, 'text/csv;charset=utf-8;');
         }
 
-        const EXPORT_FOLDER_NAME = 'المحاسب الشخصي 1';
-
+        // تحويل البيانات إلى Base64 بشكل آمن يدعم العربية
         function blobToBase64(blob) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => {
-                    const result = String(reader.result || '');
-                    const comma = result.indexOf(',');
-                    resolve(comma >= 0 ? result.slice(comma + 1) : result);
+                    const res = String(reader.result || '');
+                    const commaIdx = res.indexOf(',');
+                    resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
                 };
-                reader.onerror = () => reject(reader.error || new Error('تعذر قراءة الملف'));
+                reader.onerror = reject;
                 reader.readAsDataURL(blob);
             });
         }
 
-        function getCapacitorFilesystem() {
-            const cap = window.Capacitor;
-            if (!cap) return null;
-
-            if (cap.Plugins && cap.Plugins.Filesystem) return cap.Plugins.Filesystem;
-            if (typeof cap.registerPlugin === 'function') {
-                try { return cap.registerPlugin('Filesystem'); } catch (e) {}
-            }
-            return null;
-        }
-
-        async function tryWriteCapacitorDir(fsPlugin, base64Data, filename, directoryName) {
-            await fsPlugin.mkdir({
-                path: EXPORT_FOLDER_NAME,
-                directory: directoryName,
-                recursive: true
-            }).catch(() => {});
-
-            return await fsPlugin.writeFile({
-                path: `${EXPORT_FOLDER_NAME}/${filename}`,
-                data: base64Data,
-                directory: directoryName,
-                recursive: true
-            });
-        }
-
+        // تصدير الملف مباشرة دون نوافذ تنبيه أو عرض مسارات حفظ
         async function saveOrShareFile(blob, filename, mimeType) {
             const safeMime = mimeType || blob.type || 'application/octet-stream';
-            const fsPlugin = getCapacitorFilesystem();
 
-            if (fsPlugin && typeof fsPlugin.writeFile === 'function') {
-                try {
-                    const base64Data = await blobToBase64(blob);
-                    let savedInfo = null;
-                    let usedFolder = `Documents/${EXPORT_FOLDER_NAME}`;
-                    try {
-                        savedInfo = await tryWriteCapacitorDir(fsPlugin, base64Data, filename, 'DOCUMENTS');
-                    } catch (e1) {
-                        usedFolder = `Download/${EXPORT_FOLDER_NAME}`;
-                        savedInfo = await tryWriteCapacitorDir(fsPlugin, base64Data, filename, 'EXTERNAL_STORAGE');
-                    }
-
-                    const fullUri = (savedInfo && savedInfo.uri) ? `\nالمسار: ${savedInfo.uri}` : '';
-                    alert(
-                        `تم حفظ الملف في مدير الملفات بنجاح.\n` +
-                        `المجلد: ${usedFolder}\n` +
-                        `الملف: ${filename}${fullUri}`
-                    );
-                    return savedInfo;
-                } catch (saveErr) {
-                    console.warn('تعذر الحفظ المباشر عبر Filesystem:', saveErr);
-                }
-            }
-
+            // 1. إذا كان التطبيق يعمل داخل Capacitor APK مع توفر إضافة Filesystem: حفظ صامت دون رسائل مسار
             try {
-                const file = new File([blob], filename, { type: safeMime });
-                if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                    await navigator.share({
-                        files: [file],
-                        title: `${EXPORT_FOLDER_NAME} - ${filename}`,
-                        text: `ملف ${filename} من تطبيق المحاسب الشخصي.`
+                if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+                    const fsPlugin = window.Capacitor.Plugins.Filesystem;
+                    const base64Data = await blobToBase64(blob);
+                    await fsPlugin.writeFile({
+                        path: filename,
+                        data: base64Data,
+                        directory: 'DOCUMENTS'
                     });
                     return;
                 }
-            } catch (shareErr) {
-                if (shareErr && shareErr.name === 'AbortError') return;
+            } catch (capErr) {
+                console.warn('Capacitor Filesystem note:', capErr);
             }
 
-            try {
-                downloadBlob(blob, filename);
-                alert(
-                    `تم بدء تحميل الملف.\n` +
-                    `إذا لم يظهر في مدير الملفات، فذلك لأن البيئة الحالية لا تدعم حفظ الملفات مباشرة بدون إضافة Filesystem في الـ APK.`
-                );
-            } catch (dlErr) {
-                alert('تعذر تصدير الملف في هذه البيئة.');
-            }
+            // 2. في المتصفح أو WebView: تنزيل مباشر صامت بدون نوافذ منبثقة
+            downloadBlob(blob, filename);
         }
 
         function downloadBlob(blob, filename) {
@@ -1902,7 +1861,7 @@
             setTimeout(() => {
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-            }, 2500);
+            }, 2000);
         }
 
         function openSettings() {
@@ -1920,28 +1879,11 @@
             appData.categories.forEach((cat, idx) => {
                 const card = document.createElement('div');
                 card.className = 'account-card';
-
-                const numSpan = document.createElement('span');
-                numSpan.textContent = String(idx + 1);
-
-                const nameSpan = document.createElement('span');
-                nameSpan.className = 'account-name';
-                nameSpan.textContent = cat;
-
-                card.appendChild(numSpan);
-                card.appendChild(nameSpan);
-
-                if (cat !== 'General') {
-                    const delBtn = document.createElement('button');
-                    delBtn.type = 'button';
-                    delBtn.className = 'icon-btn text-red';
-                    delBtn.textContent = '🗑️';
-                    delBtn.onclick = () => deleteCategory(cat);
-                    card.appendChild(delBtn);
-                } else {
-                    card.appendChild(document.createElement('span'));
-                }
-
+                card.innerHTML = `
+                    <span>${idx + 1}</span>
+                    <span class="account-name">${cat}</span>
+                    ${cat !== 'General' ? `<button type="button" class="icon-btn text-red" onclick="deleteCategory('${cat}')">🗑️</button>` : '<span></span>'}
+                `;
                 list.appendChild(card);
             });
         }
@@ -2001,7 +1943,6 @@
                 } catch (err) {
                     alert('حدث خطأ أثناء قراءة الملف');
                 }
-                event.target.value = '';
             };
             reader.readAsText(file);
         }
