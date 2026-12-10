@@ -1,109 +1,2025 @@
-name: Build APK
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>المحاسب الشخصي</title>
+    <link rel="icon" type="image/png" href="icon.png">
+    <style>
+        :root {
+            --bg-gray: #e1e1e1;
+            --header-bg: #f3edf7;
+            --primary-teal: #0b875b;
+            --green-btn: #008000;
+            --green-light: #8ac926;
+            --red-btn: #d00000;
+            --orange-light: #ffbe0b;
+            --summary-bg: #b8c9be;
+            --text-dark: #222222;
+            --text-muted: #555555;
+            --border-color: #c4c4c4;
+        }
 
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-gray);
+            color: var(--text-dark);
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+        .screen {
+            display: none;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            width: 100%;
+        }
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+        .screen.active {
+            display: flex;
+        }
 
-      - name: Build Android APK
-        run: |
-          set -e
-          mkdir -p www
-          cp index.html www/index.html
-          if [ -f icon.png ]; then
-            cp icon.png www/icon.png
-          fi
-          npm init -y
-          npm install -D typescript
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6
-          if [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.json ]; then
-            npx cap init "AlShami Masarefi" "com.alshami.masarefi" --web-dir=www
-          fi
-          npx cap add android
-          python3 - << 'EOF'
-          import os, re, shutil
+        .app-bar {
+            background-color: var(--header-bg);
+            padding: 14px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
 
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          if os.path.exists(manifest_path):
-              with open(manifest_path, "r", encoding="utf-8") as f:
-                  mtxt = f.read()
-              perms = [
-                  '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />',
-                  '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />',
-              ]
-              for p in perms:
-                  if p not in mtxt:
-                      mtxt = mtxt.replace("<application", f"    {p}\n\n    <application", 1)
-              mtxt = re.sub(
-                  r'<application\b([^>]*)>',
-                  lambda m: m.group(0) if 'android:requestLegacyExternalStorage' in m.group(1) else f'<application android:requestLegacyExternalStorage="true"{m.group(1)}>',
-                  mtxt,
-                  count=1,
-              )
-              with open(manifest_path, "w", encoding="utf-8") as f:
-                  f.write(mtxt)
+        .app-bar h1 {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 600;
+            color: #1f1f1f;
+        }
 
-          strings_path = "android/app/src/main/res/values/strings.xml"
-          if os.path.exists(strings_path):
-              with open(strings_path, "r", encoding="utf-8") as f:
-                  txt = f.read()
-              new_tag = '<string name="app_name">المحاسب الشخصي</string>'
-              if '<string name="app_name">' in txt:
-                  txt = re.sub(r'<string name="app_name">.*?</string>', new_tag, txt)
-              else:
-                  txt = txt.replace("</resources>", f"    {new_tag}\n</resources>")
-              with open(strings_path, "w", encoding="utf-8") as f:
-                  f.write(txt)
+        .icon-btn {
+            background: none;
+            border: none;
+            font-size: 22px;
+            cursor: pointer;
+            padding: 4px 8px;
+            color: #444;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
 
-          if os.path.exists("icon.png"):
-              try:
-                  from PIL import Image
-                  base = Image.open("icon.png").convert("RGB")
-                  sizes = {
-                      "mipmap-mdpi": 48,
-                      "mipmap-hdpi": 72,
-                      "mipmap-xhdpi": 96,
-                      "mipmap-xxhdpi": 144,
-                      "mipmap-xxxhdpi": 192,
-                  }
-                  for folder, px in sizes.items():
-                      d = f"android/app/src/main/res/{folder}"
-                      os.makedirs(d, exist_ok=True)
-                      resized = base.resize((px, px), Image.Resampling.LANCZOS)
-                      for fn in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
-                          resized.save(os.path.join(d, fn), format="PNG")
-              except Exception as err:
-                  print("PIL resize fallback:", err)
-                  for folder in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
-                      d = f"android/app/src/main/res/{folder}"
-                      os.makedirs(d, exist_ok=True)
-                      for fn in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
-                          shutil.copyfile("icon.png", os.path.join(d, fn))
-          EOF
-          npx cap copy android
-          cd android
-          ./gradlew assembleDebug
+        .dropdown-menu {
+            position: absolute;
+            top: 50px;
+            left: 12px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            display: none;
+            flex-direction: column;
+            min-width: 160px;
+            z-index: 100;
+            overflow: hidden;
+        }
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: alshami-masarefi-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+        .dropdown-menu.show {
+            display: flex;
+        }
+
+        .dropdown-item {
+            padding: 14px 18px;
+            border: none;
+            background: none;
+            text-align: right;
+            font-size: 16px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+
+        .dropdown-item:last-child {
+            border-bottom: none;
+        }
+
+        .dropdown-item:active {
+            background-color: #f0f0f0;
+        }
+
+        .pill-btn {
+            background-color: var(--primary-teal);
+            color: white;
+            border: none;
+            border-radius: 30px;
+            padding: 14px 20px;
+            font-size: 17px;
+            font-weight: bold;
+            margin: 14px 12px;
+            cursor: pointer;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+        }
+
+        .pill-btn:active {
+            opacity: 0.9;
+        }
+
+        .list-container {
+            flex: 1;
+            overflow-y: auto;
+            padding-bottom: 20px;
+        }
+
+        .account-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px;
+            border-bottom: 1px solid var(--border-color);
+            background-color: var(--bg-gray);
+            cursor: pointer;
+        }
+
+        .account-card:active {
+            background-color: #cfcfcf;
+        }
+
+        .account-date {
+            font-size: 14px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .account-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #222;
+        }
+
+        .account-balance {
+            font-size: 18px;
+            font-weight: bold;
+            direction: ltr;
+        }
+
+        .text-green { color: var(--green-btn); }
+        .text-red { color: var(--red-btn); }
+
+        .summary-box {
+            background-color: var(--summary-bg);
+            margin: 10px 12px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .summary-amount {
+            font-size: 21px;
+            direction: ltr;
+            white-space: nowrap;
+        }
+
+        .action-buttons-row {
+            display: flex;
+            gap: 12px;
+            padding: 4px 12px 12px 12px;
+        }
+
+        .split-btn {
+            flex: 1;
+            display: flex;
+            height: 46px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+        }
+
+        .split-btn-main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 17px;
+            font-weight: bold;
+        }
+
+        .split-btn-side {
+            width: 38px;
+            height: 100%;
+        }
+
+        .btn-in .split-btn-main { background-color: var(--green-btn); }
+        .btn-in .split-btn-side { background-color: var(--green-light); }
+
+        .btn-out .split-btn-main { background-color: var(--red-btn); }
+        .btn-out .split-btn-side { background-color: var(--orange-light); }
+
+        .tx-row-1 {
+            font-size: 16.5px;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 10px;
+            color: #1a1a1a;
+            line-height: 1.35;
+        }
+
+        .tx-row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: #333;
+        }
+
+        .tx-col-amount {
+            font-size: 15.5px;
+            font-weight: bold;
+            direction: ltr;
+            white-space: nowrap;
+            text-align: right;
+        }
+
+        .tx-col-date {
+            font-size: 13px;
+            font-weight: 600;
+            color: #444;
+            white-space: nowrap;
+            text-align: center;
+        }
+
+        .tx-col-cat {
+            background-color: #eef2ef;
+            padding: 3px 6px;
+            border-radius: 6px;
+            color: #2c3e35;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-size: 12px;
+            text-align: center;
+            border: 1px solid #d5dfd8;
+        }
+
+        .tx-col-bal {
+            font-size: 14px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 8px;
+            direction: ltr;
+            white-space: nowrap;
+            text-align: center;
+            justify-self: end;
+            letter-spacing: 0.2px;
+        }
+
+        .tx-col-bal.bal-pos {
+            background-color: rgba(0, 128, 0, 0.13);
+            color: #0b6e0b;
+            border: 1px solid rgba(0, 128, 0, 0.26);
+        }
+
+        .tx-col-bal.bal-neg {
+            background-color: rgba(208, 0, 0, 0.13);
+            color: #b80000;
+            border: 1px solid rgba(208, 0, 0, 0.26);
+        }
+
+        .tx-card {
+            padding: 13px 14px;
+            margin: 6px 10px;
+            border-radius: 10px;
+            border: 1px solid #c9d1cc;
+            background-color: #f7f9f8;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+
+        .tx-card:active {
+            background-color: #e4ede8;
+        }
+
+        .bottom-bar-3 {
+            background-color: #c8d6cd;
+            padding: 8px 10px;
+            display: flex;
+            gap: 8px;
+            border-top: 1px solid #aebdb4;
+        }
+
+        .bottom-action-btn {
+            flex: 1;
+            padding: 10px 6px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+            color: #fff;
+        }
+
+        .btn-filter-cat { background-color: #1d6f8a; }
+        .btn-filter-type { background-color: #4a5568; }
+        .btn-export-excel { background-color: #1e7145; }
+
+        .btn-sub-label {
+            font-size: 11px;
+            font-weight: normal;
+            opacity: 0.9;
+        }
+
+        .form-container {
+            padding: 16px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #999;
+            border-radius: 10px;
+            font-size: 16px;
+            background: #fff;
+        }
+
+        .calc-box {
+            background: #e9ecef;
+            border-radius: 12px;
+            padding: 10px;
+            margin-top: 10px;
+            border: 1px solid #ccc;
+        }
+
+        .calc-display {
+            background: #fff;
+            padding: 8px 12px;
+            border-radius: 8px;
+            text-align: left;
+            direction: ltr;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 8px;
+            min-height: 38px;
+            border: 1px solid #bbb;
+        }
+
+        .calc-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            direction: ltr;
+        }
+
+        .calc-btn {
+            padding: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            background: #fff;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+
+        .calc-btn:active { background: #ddd; }
+        .calc-btn.op { background: #d0ebff; color: #1864ab; }
+        .calc-btn.eq { background: var(--primary-teal); color: #fff; }
+        .calc-btn.clr { background: #ffe3e3; color: #c92a2a; }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            padding: 20px;
+        }
+
+        .modal-overlay.show {
+            display: flex;
+        }
+
+        .modal-card {
+            background: #fff;
+            width: 100%;
+            max-width: 360px;
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+
+        .modal-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-top: 0;
+            margin-bottom: 14px;
+            text-align: center;
+        }
+
+        .modal-list-item {
+            padding: 14px;
+            border-bottom: 1px solid #eee;
+            font-size: 16px;
+            cursor: pointer;
+            text-align: right;
+        }
+
+        .modal-list-item:last-child { border-bottom: none; }
+        .modal-list-item:active { background: #f5f5f5; }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .modal-btn {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        #lock-screen {
+            background-color: var(--primary-teal);
+            color: white;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .lock-input {
+            padding: 14px;
+            font-size: 20px;
+            text-align: center;
+            border-radius: 12px;
+            border: none;
+            width: 80%;
+            max-width: 260px;
+            margin: 16px 0;
+        }
+
+        .sub-badge-pill {
+            display: inline-block;
+            background-color: #e6f0ec;
+            color: #1e7145;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 12px;
+            margin-right: 6px;
+            border: 1px solid #b8d8c8;
+        }
+
+        .tx-card.pressing {
+            background-color: #cfe3d8;
+            transform: scale(0.99);
+        }
+
+        .sub-screen-banner {
+            background-color: #f3ece8;
+            border-right: 4px solid #5c4033;
+            margin: 10px 12px 4px 12px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+
+        .sub-banner-title {
+            font-size: 16px;
+            font-weight: bold;
+            color: #5c4033;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sub-stats-strip {
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+            background: rgba(255,255,255,0.75);
+            padding: 8px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .sub-stat-box {
+            flex: 1;
+        }
+
+        .sub-stat-box span {
+            display: block;
+            font-size: 11px;
+            color: #555;
+        }
+
+        .sub-stat-box strong {
+            font-size: 14px;
+            direction: ltr;
+            display: inline-block;
+        }
+
+        .quick-nav-strip {
+            background-color: #e8e4dc;
+            padding: 6px 10px;
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+            border-top: 1px solid #c5bfb4;
+        }
+
+        .quick-nav-btn {
+            flex: 1;
+            padding: 7px 4px;
+            border: 1px solid #b5afa4;
+            border-radius: 8px;
+            background-color: #fff;
+            color: #2c2a29;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .quick-nav-btn.active-tab {
+            background-color: #5c4033;
+            color: #fff;
+            border-color: #5c4033;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="lock-screen" class="screen">
+        <h2>المحاسب الشخصي</h2>
+        <p>أدخل كلمة المرور للدخول</p>
+        <input type="password" id="unlock-pass-input" class="lock-input" placeholder="****">
+        <button type="button" class="pill-btn" style="background:#fff; color:var(--primary-teal); width:200px;" onclick="checkPassword()">دخول</button>
+    </div>
+
+    <div id="home-screen" class="screen active">
+        <div class="app-bar">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <img src="icon.png" alt="أيقونة المحاسب" style="width:32px; height:32px; border-radius:9px; object-fit:cover; border:1.5px solid #228a5c; box-shadow:0 1px 3px rgba(0,0,0,0.14);">
+                <h1>المحاسب</h1>
+            </div>
+            <div style="display:flex; gap:4px; position:relative;">
+                <button type="button" class="icon-btn" onclick="toggleSearch()" title="بحث">🔍</button>
+                <button type="button" class="icon-btn" onclick="toggleHomeMenu()" title="القائمة">⋮</button>
+                <div id="home-dropdown" class="dropdown-menu">
+                    <button type="button" class="dropdown-item" onclick="openSettings()">الإعدادات</button>
+                    <button type="button" class="dropdown-item" onclick="exitApp()">خروج</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="search-bar-container" style="display:none; padding:8px 12px; background:#e8e8e8;">
+            <input type="text" id="home-search-input" class="form-control" placeholder="ابحث باسم الحساب..." oninput="renderAccounts()">
+        </div>
+
+        <button type="button" class="pill-btn" onclick="openNewAccountModal()">إضافة ملف حسابات جديد</button>
+
+        <div id="accounts-list" class="list-container"></div>
+    </div>
+
+    <div id="transactions-screen" class="screen">
+        <div class="app-bar">
+            <h1 id="current-account-title">اسم الحساب</h1>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="icon-btn" onclick="deleteCurrentAccount()" title="حذف الملف" style="font-size:18px; color:#d00000;">🗑️</button>
+                <button type="button" class="icon-btn" onclick="goHome()" title="إغلاق">✕</button>
+            </div>
+        </div>
+
+        <div class="summary-box" style="position: relative; justify-content: flex-start;">
+            <span id="summary-label">الرصيد</span>
+            <span id="summary-value" class="summary-amount text-green" style="position: absolute; left: 50%; transform: translateX(-50%);">0</span>
+        </div>
+
+        <div class="action-buttons-row">
+            <button type="button" class="split-btn btn-in" onclick="openTxForm('in')">
+                <span class="split-btn-main">وارد</span>
+                <span class="split-btn-side"></span>
+            </button>
+            <button type="button" class="split-btn btn-out" onclick="openTxForm('out')">
+                <span class="split-btn-main">منصرف</span>
+                <span class="split-btn-side"></span>
+            </button>
+        </div>
+
+        <div id="transactions-list" class="list-container"></div>
+
+        <div class="bottom-bar-3">
+            <button type="button" class="bottom-action-btn btn-filter-cat" onclick="openCategoryFilterModal()">
+                <span>المجال</span>
+                <span id="btn-cat-label" class="btn-sub-label">الكل</span>
+            </button>
+            <button type="button" class="bottom-action-btn btn-filter-type" onclick="cycleMovementFilter()">
+                <span>الحركة</span>
+                <span id="btn-type-label" class="btn-sub-label">الكل</span>
+            </button>
+            <button type="button" class="bottom-action-btn btn-export-excel" onclick="exportToExcel()">
+                <span>تصدير إكسل</span>
+                <span class="btn-sub-label">ملف CSV</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="sub-account-screen" class="screen">
+        <div class="app-bar" style="background-color: #f3ece8; border-bottom: 2px solid #5c4033;">
+            <h1 id="sub-screen-header-title" style="color:#5c4033;">الحساب الفرعي</h1>
+            <button type="button" class="icon-btn" onclick="closeSubAccountScreen()" title="رجوع">✕</button>
+        </div>
+
+        <div class="sub-screen-banner">
+            <div class="sub-banner-title">
+                <span id="sub-parent-desc">-</span>
+                <span id="sub-parent-type-badge" class="sub-badge-pill">-</span>
+            </div>
+            <div class="sub-stats-strip">
+                <div class="sub-stat-box">
+                    <span>الوارد الفرعي</span>
+                    <strong id="sub-in-amount" class="text-green">0</strong>
+                </div>
+                <div class="sub-stat-box">
+                    <span>المنصرف الفرعي</span>
+                    <strong id="sub-out-amount" class="text-red">0</strong>
+                </div>
+                <div class="sub-stat-box">
+                    <span>رصيد الفرعي</span>
+                    <strong id="sub-final-amount" class="text-green">0</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="summary-box" style="margin: 8px 12px;">
+            <span id="sub-summary-label">الرصيد التراكمي</span>
+            <span id="sub-summary-value" class="summary-amount text-green">0</span>
+        </div>
+
+        <div class="action-buttons-row">
+            <button type="button" class="split-btn btn-in" onclick="openTxForm('in', null, true)">
+                <span class="split-btn-main">وارد</span>
+                <span class="split-btn-side"></span>
+            </button>
+            <button type="button" class="split-btn btn-out" onclick="openTxForm('out', null, true)">
+                <span class="split-btn-main">منصرف</span>
+                <span class="split-btn-side"></span>
+            </button>
+        </div>
+
+        <div id="sub-transactions-list" class="list-container"></div>
+
+        <div class="quick-nav-strip">
+            <button type="button" id="sub-tab-all" class="quick-nav-btn active-tab" onclick="setSubFilter('ALL')">الكل</button>
+            <button type="button" id="sub-tab-in" class="quick-nav-btn" onclick="setSubFilter('in')">وارد (+)</button>
+            <button type="button" id="sub-tab-out" class="quick-nav-btn" onclick="setSubFilter('out')">منصرف (-)</button>
+            <button type="button" class="quick-nav-btn" onclick="exportSubToExcel()">تصدير CSV</button>
+        </div>
+    </div>
+
+    <div id="tx-form-screen" class="screen">
+        <div class="app-bar">
+            <h1 id="tx-form-title">إضافة عملية</h1>
+            <button type="button" class="icon-btn" onclick="closeTxForm()">✕</button>
+        </div>
+
+        <div class="form-container">
+            <div class="form-group">
+                <label>المبلغ</label>
+                <input type="number" id="tx-amount" class="form-control" placeholder="0" step="any">
+            </div>
+
+            <div class="form-group">
+                <label>التفاصيل (البيان)</label>
+                <input type="text" id="tx-desc" class="form-control" placeholder="مثال: نقداً، شنطات مدرسية...">
+            </div>
+
+            <div class="form-group">
+                <label>المجال</label>
+                <select id="tx-category" class="form-control"></select>
+            </div>
+
+            <div class="form-group">
+                <label>التاريخ</label>
+                <input type="date" id="tx-date" class="form-control">
+            </div>
+
+            <button type="button" class="pill-btn" style="width:100%; margin:10px 0;" onclick="saveTransaction()">حفظ العملية</button>
+
+            <div class="calc-box">
+                <div style="font-size:13px; color:#555; margin-bottom:4px; font-weight:bold;">آلة حاسبة سريعة (اضغط = لنقل الناتج للمبلغ)</div>
+                <div id="calc-display" class="calc-display">0</div>
+                <div class="calc-grid">
+                    <button type="button" class="calc-btn clr" onclick="calcClear()">C</button>
+                    <button type="button" class="calc-btn op" onclick="calcInput('/')">÷</button>
+                    <button type="button" class="calc-btn op" onclick="calcInput('*')">×</button>
+                    <button type="button" class="calc-btn clr" onclick="calcBackspace()">⌫</button>
+
+                    <button type="button" class="calc-btn" onclick="calcInput('7')">7</button>
+                    <button type="button" class="calc-btn" onclick="calcInput('8')">8</button>
+                    <button type="button" class="calc-btn" onclick="calcInput('9')">9</button>
+                    <button type="button" class="calc-btn op" onclick="calcInput('-')">-</button>
+
+                    <button type="button" class="calc-btn" onclick="calcInput('4')">4</button>
+                    <button type="button" class="calc-btn" onclick="calcInput('5')">5</button>
+                    <button type="button" class="calc-btn" onclick="calcInput('6')">6</button>
+                    <button type="button" class="calc-btn op" onclick="calcInput('+')">+</button>
+
+                    <button type="button" class="calc-btn" onclick="calcInput('1')">1</button>
+                    <button type="button" class="calc-btn" onclick="calcInput('2')">2</button>
+                    <button type="button" class="calc-btn" onclick="calcInput('3')">3</button>
+                    <button type="button" class="calc-btn eq" style="grid-row: span 2;" onclick="calcEqual()">=</button>
+
+                    <button type="button" class="calc-btn" style="grid-column: span 2;" onclick="calcInput('0')">0</button>
+                    <button type="button" class="calc-btn" onclick="calcInput('.')">.</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="settings-screen" class="screen">
+        <div class="app-bar">
+            <h1>الإعدادات</h1>
+            <button type="button" class="icon-btn" onclick="goHome()">✕</button>
+        </div>
+
+        <div style="padding-top: 20px; display:flex; flex-direction:column; gap:8px;">
+            <button type="button" class="pill-btn" onclick="openPasswordModal()">المستخدمين و كلمات المرور</button>
+            <button type="button" class="pill-btn" onclick="openCategoriesScreen()">المجالات</button>
+            <button type="button" class="pill-btn" onclick="openBackupModal()">نسخ إحتياطي و إستعادة</button>
+            <button type="button" class="pill-btn" style="background-color:#b02a37;" onclick="clearAllData()">مسح جميع البيانات</button>
+        </div>
+    </div>
+
+    <div id="categories-screen" class="screen">
+        <div class="app-bar">
+            <h1>المجالات</h1>
+            <button type="button" class="icon-btn" onclick="openSettings()">✕</button>
+        </div>
+
+        <button type="button" class="pill-btn" onclick="openNewCategoryModal()">إضافة مجال جديد</button>
+
+        <div id="categories-list" class="list-container"></div>
+    </div>
+
+    <div id="new-account-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">إضافة ملف حسابات جديد</h3>
+            <input type="text" id="new-account-name" class="form-control" placeholder="اسم العميل أو الحساب (مثال: مصاريف الأولاد)">
+            <div class="modal-actions">
+                <button type="button" class="modal-btn" style="background:var(--primary-teal); color:#fff;" onclick="createAccount()">إضافة</button>
+                <button type="button" class="modal-btn" style="background:#ddd;" onclick="closeModals()">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="cat-filter-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">اختر مجال</h3>
+            <div id="cat-filter-options" style="max-height:300px; overflow-y:auto;"></div>
+            <div class="modal-actions">
+                <button type="button" class="modal-btn" style="background:#ddd;" onclick="closeModals()">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tx-options-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">خيارات العملية</h3>
+            <div id="modal-open-sub-item" class="modal-list-item" style="font-weight:bold; color:#1e7145;" onclick="openSelectedTxSubAccount()">📂 فتح الحساب الفرعي (رصيده مبلغ العملية)</div>
+            <div class="modal-list-item" onclick="editSelectedTx()">✏️ تعديل العملية</div>
+            <div class="modal-list-item text-red" onclick="deleteSelectedTx()">🗑️ حذف العملية</div>
+            <div class="modal-actions">
+                <button type="button" class="modal-btn" style="background:#ddd;" onclick="closeModals()">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="new-cat-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">إضافة مجال جديد</h3>
+            <input type="text" id="new-cat-name" class="form-control" placeholder="اسم المجال">
+            <div class="modal-actions">
+                <button type="button" class="modal-btn" style="background:var(--primary-teal); color:#fff;" onclick="createCategory()">حفظ</button>
+                <button type="button" class="modal-btn" style="background:#ddd;" onclick="closeModals()">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="password-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">إعداد كلمة المرور</h3>
+            <p style="font-size:13px; color:#555; text-align:center;">اترك الحقل فارغاً لإلغاء كلمة المرور</p>
+            <input type="password" id="set-password-input" class="form-control" placeholder="كلمة المرور الجديدة">
+            <div class="modal-actions">
+                <button type="button" class="modal-btn" style="background:var(--primary-teal); color:#fff;" onclick="savePassword()">حفظ</button>
+                <button type="button" class="modal-btn" style="background:#ddd;" onclick="closeModals()">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="backup-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">نسخ احتياطي واستعادة</h3>
+            <button type="button" class="pill-btn" style="width:100%; margin:8px 0;" onclick="exportBackup()">📤 حفظ / إرسال نسخة احتياطية</button>
+            <label class="pill-btn" style="width:100%; margin:8px 0; display:block; background:#1d6f8a;">
+                📥 استعادة من ملف نسخة
+                <input type="file" id="restore-file-input" accept=".json" style="display:none;" onchange="importBackup(event)">
+            </label>
+            <div class="modal-actions">
+                <button type="button" class="modal-btn" style="background:#ddd;" onclick="closeModals()">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let appData = {
+            password: "",
+            categories: ["General"],
+            accounts: []
+        };
+
+        let currentAccountId = null;
+        let currentTxType = 'in';
+        let editingTxId = null;
+        let selectedTxId = null;
+
+        let filterCategory = 'ALL';
+        let filterMovement = 'ALL';
+
+        let activeSubParentId = null;
+        let isSubContextForm = false;
+        let subFilterMovement = 'ALL';
+        let longPressTimer = null;
+
+        function getTxSubNet(tx) {
+            if (!tx || !Array.isArray(tx.subTransactions)) return 0;
+            let net = 0;
+            tx.subTransactions.forEach(s => {
+                const amt = Number(s.amount) || 0;
+                if (s.type === 'in') net += amt;
+                else net -= amt;
+            });
+            return net;
+        }
+
+        function getTxEffectiveAmount(tx) {
+            if (tx && Array.isArray(tx.subTransactions) && tx.subTransactions.length > 0) {
+                return Math.abs(getTxSubNet(tx));
+            }
+            return Number(tx.amount) || 0;
+        }
+
+        function getTxEffectiveType(tx) {
+            if (tx && Array.isArray(tx.subTransactions) && tx.subTransactions.length > 0) {
+                const net = getTxSubNet(tx);
+                return net >= 0 ? 'in' : 'out';
+            }
+            return tx.type;
+        }
+
+        function getTxSubAccountBalance(tx) {
+            return getTxSubNet(tx);
+        }
+
+        function attachLongPressToCard(card, txId, isSubItem) {
+            let triggered = false;
+            const startPress = (e) => {
+                if (e.target && e.target.closest('button')) return;
+                triggered = false;
+                card.classList.add('pressing');
+                longPressTimer = setTimeout(() => {
+                    triggered = true;
+                    card.classList.remove('pressing');
+                    if (!isSubItem) {
+                        openSubAccountScreen(txId);
+                    } else {
+                        openTxOptions(txId, true);
+                    }
+                }, 550);
+            };
+            const cancelPress = () => {
+                card.classList.remove('pressing');
+                if (longPressTimer) {
+                    clearTimeout(longPressTimer);
+                    longPressTimer = null;
+                }
+            };
+
+            card.addEventListener('touchstart', startPress, { passive: true });
+            card.addEventListener('touchend', cancelPress);
+            card.addEventListener('touchmove', cancelPress, { passive: true });
+            card.addEventListener('mousedown', startPress);
+            card.addEventListener('mouseup', cancelPress);
+            card.addEventListener('mouseleave', cancelPress);
+
+            card.addEventListener('click', (e) => {
+                if (triggered) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
+                }
+                openTxOptions(txId, isSubItem);
+            });
+        }
+
+        function openSelectedTxSubAccount() {
+            const idToOpen = selectedTxId;
+            closeModals();
+            if (idToOpen) {
+                openSubAccountScreen(idToOpen);
+            }
+        }
+
+        function openSubAccountScreen(txId) {
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            if (!acc) return;
+            const parentTx = acc.transactions.find(t => t.id === txId);
+            if (!parentTx) return;
+
+            if (!Array.isArray(parentTx.subTransactions)) {
+                parentTx.subTransactions = [];
+            }
+
+            activeSubParentId = txId;
+            subFilterMovement = 'ALL';
+            updateSubFilterTabs();
+            showScreen('sub-account-screen');
+            renderSubAccountScreen();
+        }
+
+        function closeSubAccountScreen() {
+            activeSubParentId = null;
+            isSubContextForm = false;
+            showScreen('transactions-screen');
+            renderTransactions();
+            renderAccounts();
+        }
+
+        function setSubFilter(mode) {
+            subFilterMovement = mode;
+            updateSubFilterTabs();
+            renderSubAccountScreen();
+        }
+
+        function updateSubFilterTabs() {
+            ['ALL', 'in', 'out'].forEach(m => {
+                const el = document.getElementById(m === 'ALL' ? 'sub-tab-all' : (m === 'in' ? 'sub-tab-in' : 'sub-tab-out'));
+                if (el) {
+                    if (subFilterMovement === m) el.classList.add('active-tab');
+                    else el.classList.remove('active-tab');
+                }
+            });
+        }
+
+        function renderSubAccountScreen() {
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            if (!acc || !activeSubParentId) return;
+            const parentTx = acc.transactions.find(t => t.id === activeSubParentId);
+            if (!parentTx) return;
+
+            const subs = parentTx.subTransactions || [];
+            const inTotal = subs.filter(s => s.type === 'in').reduce((a, b) => a + (Number(b.amount) || 0), 0);
+            const outTotal = subs.filter(s => s.type === 'out').reduce((a, b) => a + (Number(b.amount) || 0), 0);
+            const subBalance = subs.length > 0 ? getTxSubAccountBalance(parentTx) : (Number(parentTx.amount) || 0);
+
+            document.getElementById('sub-screen-header-title').innerText = `فرعي: ${parentTx.desc || 'حساب فرعي'}`;
+            document.getElementById('sub-parent-desc').innerText = parentTx.desc || 'حساب فرعي';
+            document.getElementById('sub-parent-type-badge').innerText = parentTx.category;
+
+            document.getElementById('sub-in-amount').innerText = `+${inTotal}`;
+            document.getElementById('sub-out-amount').innerText = outTotal > 0 ? `-${outTotal}` : '0';
+
+            const finalEl = document.getElementById('sub-final-amount');
+            finalEl.innerText = subBalance;
+            finalEl.className = subBalance >= 0 ? 'text-green' : 'text-red';
+
+            const filteredSubs = subs.filter(s => subFilterMovement === 'ALL' || s.type === subFilterMovement);
+
+            let running = 0;
+            const enriched = filteredSubs.map((s, idx) => {
+                const val = Number(s.amount) || 0;
+                if (subFilterMovement === 'ALL') {
+                    running += (s.type === 'in' ? val : -val);
+                } else {
+                    running += val;
+                }
+                return { ...s, seq: idx + 1, cumulative: running };
+            });
+
+            const sumLabel = document.getElementById('sub-summary-label');
+            const sumVal = document.getElementById('sub-summary-value');
+            if (subFilterMovement === 'in') {
+                sumLabel.innerText = 'مجموع الوارد الفرعي';
+                sumVal.innerText = `+${inTotal}`;
+                sumVal.className = 'summary-amount text-green';
+            } else if (subFilterMovement === 'out') {
+                sumLabel.innerText = 'مجموع المنصرف الفرعي';
+                sumVal.innerText = outTotal > 0 ? `-${outTotal}` : '0';
+                sumVal.className = 'summary-amount text-red';
+            } else {
+                sumLabel.innerText = 'رصيد الحساب الفرعي';
+                sumVal.innerText = subBalance;
+                sumVal.className = subBalance >= 0 ? 'summary-amount text-green' : 'summary-amount text-red';
+            }
+
+            const listEl = document.getElementById('sub-transactions-list');
+            listEl.innerHTML = '';
+
+            [...enriched].reverse().forEach(s => {
+                const opColorClass = s.type === 'in' ? 'text-green' : 'text-red';
+                const balColorClass = s.cumulative >= 0 ? 'bal-pos' : 'bal-neg';
+                const signedSubAmt = s.type === 'in' ? `+${s.amount}` : `-${s.amount}`;
+                const card = document.createElement('div');
+                card.className = 'tx-card';
+                card.innerHTML = `
+                    <div class="tx-row-1">${s.desc || (s.type === 'in' ? 'وارد فرعي (له)' : 'منصرف فرعي (عليه)')}</div>
+                    <div class="tx-row-2">
+                        <span class="tx-col-amount ${opColorClass}">${signedSubAmt}</span>
+                        <span class="tx-col-date">${s.date}</span>
+                        <span class="tx-col-cat">${s.category || parentTx.category}</span>
+                        <span class="tx-col-bal ${balColorClass}">${s.cumulative}</span>
+                    </div>
+                `;
+                attachLongPressToCard(card, s.id, true);
+                listEl.appendChild(card);
+            });
+        }
+
+        function exportSubToExcel() {
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            if (!acc || !activeSubParentId) return;
+            const parentTx = acc.transactions.find(t => t.id === activeSubParentId);
+            if (!parentTx) return;
+
+            const baseAmt = Number(parentTx.amount) || 0;
+            const subs = parentTx.subTransactions || [];
+            let csvContent = "\uFEFF";
+            csvContent += "الرقم,التفاصيل,النوع,المبلغ,التاريخ,المجال,المبلغ التراكمي\n";
+            csvContent += `0,"الرصيد الافتتاحي (${(parentTx.desc || 'العملية').replace(/"/g, '""')})",رصيد افتتاحي,${baseAmt},${parentTx.date},${parentTx.category},${baseAmt}\n`;
+
+            let running = baseAmt;
+            subs.forEach((s, idx) => {
+                const val = Number(s.amount) || 0;
+                running += (s.type === 'in' ? val : -val);
+                const typeName = s.type === 'in' ? 'وارد (+)' : 'منصرف (-)';
+                const safeDesc = `"${(s.desc || '').replace(/"/g, '""')}"`;
+                csvContent += `${idx + 1},${safeDesc},${typeName},${val},${s.date},${s.category || parentTx.category},${running}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const safeTitle = (parentTx.desc || 'عملية').replace(/[\\/:*?"<>|]/g, '_');
+            const fileName = `فرعي_${safeTitle}_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.csv`;
+            saveOrShareFile(blob, fileName, 'text/csv;charset=utf-8;');
+        }
+
+        let calcExpression = '';
+
+        const UI_STATE_KEY = 'personal_accountant_ui_state_v14';
+        let isUnlockedSession = false;
+
+        function persistUiState(activeScreenId) {
+            try {
+                const state = {
+                    screen: activeScreenId,
+                    accountId: currentAccountId,
+                    subParentId: activeSubParentId,
+                    filterCategory: filterCategory,
+                    filterMovement: filterMovement
+                };
+                localStorage.setItem(UI_STATE_KEY, JSON.stringify(state));
+            } catch (e) {}
+        }
+
+        function restoreSavedScreenState() {
+            let savedState = null;
+            try {
+                const raw = localStorage.getItem(UI_STATE_KEY);
+                if (raw) savedState = JSON.parse(raw);
+            } catch (e) {}
+
+            renderAccounts();
+
+            if (savedState && savedState.accountId) {
+                const acc = appData.accounts.find(a => a.id === savedState.accountId);
+                if (acc) {
+                    currentAccountId = acc.id;
+                    filterCategory = savedState.filterCategory || 'ALL';
+                    filterMovement = savedState.filterMovement || 'ALL';
+                    updateFilterLabels();
+                    document.getElementById('current-account-title').innerText = acc.name;
+                    renderTransactions();
+
+                    if (savedState.screen === 'sub-account-screen' && savedState.subParentId) {
+                        const parentTx = acc.transactions.find(t => t.id === savedState.subParentId);
+                        if (parentTx) {
+                            activeSubParentId = parentTx.id;
+                            updateSubFilterTabs();
+                            renderSubAccountScreen();
+                            showScreen('sub-account-screen', false);
+                            return;
+                        }
+                    }
+
+                    if (savedState.screen === 'transactions-screen' || savedState.screen === 'tx-form-screen') {
+                        showScreen('transactions-screen', false);
+                        return;
+                    }
+                }
+            }
+
+            if (savedState && savedState.screen === 'categories-screen') {
+                renderCategories();
+                showScreen('categories-screen', false);
+                return;
+            }
+
+            if (savedState && savedState.screen === 'settings-screen') {
+                showScreen('settings-screen', false);
+                return;
+            }
+
+            showScreen('home-screen', false);
+        }
+
+        function getCurrentActiveScreenId() {
+            const active = document.querySelector('.screen.active');
+            return active ? active.id : 'home-screen';
+        }
+
+        function hasOpenModalOrMenu() {
+            if (document.querySelector('.modal-overlay.show')) return true;
+            const dd = document.getElementById('home-dropdown');
+            if (dd && dd.classList.contains('show')) return true;
+            return false;
+        }
+
+        function handleBackNavigation() {
+            if (hasOpenModalOrMenu()) {
+                closeModals();
+                const dd = document.getElementById('home-dropdown');
+                if (dd) dd.classList.remove('show');
+                return true;
+            }
+
+            const screenId = getCurrentActiveScreenId();
+            if (screenId === 'lock-screen') {
+                return false;
+            }
+            if (screenId === 'tx-form-screen') {
+                closeTxForm();
+                return true;
+            }
+            if (screenId === 'sub-account-screen') {
+                closeSubAccountScreen();
+                return true;
+            }
+            if (screenId === 'transactions-screen') {
+                goHome();
+                return true;
+            }
+            if (screenId === 'categories-screen') {
+                openSettings();
+                return true;
+            }
+            if (screenId === 'settings-screen') {
+                goHome();
+                return true;
+            }
+            return false;
+        }
+
+        window.addEventListener('DOMContentLoaded', function() {
+            try {
+                const saved = localStorage.getItem('personal_accountant_data');
+                if (saved) {
+                    appData = JSON.parse(saved);
+                }
+            } catch (e) {
+                console.error("Storage read error", e);
+            }
+            if (!appData.categories || appData.categories.length === 0) {
+                appData.categories = ["General"];
+            }
+            if (!appData.accounts) {
+                appData.accounts = [];
+            }
+
+            if (!window.history.state || !window.history.state._appGuard) {
+                window.history.replaceState({ _appGuard: true }, '');
+                window.history.pushState({ _appStep: 1 }, '');
+            }
+
+            if (appData.password && appData.password.trim() !== "") {
+                isUnlockedSession = false;
+                showScreen('lock-screen', false);
+            } else {
+                isUnlockedSession = true;
+                restoreSavedScreenState();
+            }
+        });
+
+        window.addEventListener('popstate', function() {
+            const handled = handleBackNavigation();
+            window.history.pushState({ _appStep: Date.now() }, '');
+            if (!handled && getCurrentActiveScreenId() === 'home-screen') {
+                persistUiState('home-screen');
+            }
+        });
+
+        document.addEventListener('backbutton', function(e) {
+            const handled = handleBackNavigation();
+            if (handled && e && typeof e.preventDefault === 'function') {
+                e.preventDefault();
+            }
+        }, false);
+
+        document.addEventListener('visibilitychange', function() {
+            const currentId = getCurrentActiveScreenId();
+            if (document.visibilityState === 'hidden') {
+                persistUiState(currentId);
+            } else if (document.visibilityState === 'visible') {
+                if (appData.password && appData.password.trim() !== "" && !isUnlockedSession) {
+                    showScreen('lock-screen', false);
+                }
+            }
+        });
+
+        function saveData() {
+            try {
+                localStorage.setItem('personal_accountant_data', JSON.stringify(appData));
+            } catch (e) {
+                alert('تنبيه: تعذر الحفظ في ذاكرة المتصفح');
+            }
+        }
+
+        function showScreen(screenId, shouldPersist = true) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            const target = document.getElementById(screenId);
+            if (target) target.classList.add('active');
+            const dd = document.getElementById('home-dropdown');
+            if (dd) dd.classList.remove('show');
+            if (shouldPersist && screenId !== 'lock-screen') {
+                persistUiState(screenId);
+            }
+        }
+
+        function closeModals() {
+            document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('show'));
+        }
+
+        function checkPassword() {
+            const input = document.getElementById('unlock-pass-input').value;
+            if (input === appData.password) {
+                isUnlockedSession = true;
+                restoreSavedScreenState();
+            } else {
+                alert('كلمة المرور غير صحيحة!');
+            }
+        }
+
+        function openPasswordModal() {
+            document.getElementById('set-password-input').value = appData.password || '';
+            document.getElementById('password-modal').classList.add('show');
+        }
+
+        function savePassword() {
+            appData.password = document.getElementById('set-password-input').value.trim();
+            saveData();
+            closeModals();
+            alert(appData.password ? 'تم تفعيل كلمة المرور بنجاح' : 'تم إلغاء كلمة المرور');
+        }
+
+        function toggleHomeMenu() {
+            document.getElementById('home-dropdown').classList.toggle('show');
+        }
+
+        function toggleSearch() {
+            const sb = document.getElementById('search-bar-container');
+            sb.style.display = sb.style.display === 'none' ? 'block' : 'none';
+            if (sb.style.display === 'block') {
+                document.getElementById('home-search-input').focus();
+            } else {
+                document.getElementById('home-search-input').value = '';
+                renderAccounts();
+            }
+        }
+
+        function openNewAccountModal() {
+            document.getElementById('new-account-name').value = '';
+            document.getElementById('new-account-modal').classList.add('show');
+            setTimeout(() => document.getElementById('new-account-name').focus(), 100);
+        }
+
+        function createAccount() {
+            const name = document.getElementById('new-account-name').value.trim();
+            if (!name) return alert('الرجاء إدخال اسم الحساب');
+            
+            const today = new Date().toLocaleDateString('en-GB');
+            appData.accounts.unshift({
+                id: Date.now().toString(),
+                name: name,
+                date: today,
+                transactions: []
+            });
+            saveData();
+            closeModals();
+            renderAccounts();
+        }
+
+        function renderAccounts() {
+            const list = document.getElementById('accounts-list');
+            const query = document.getElementById('home-search-input').value.trim().toLowerCase();
+            list.innerHTML = '';
+
+            appData.accounts.forEach(acc => {
+                if (query && !acc.name.toLowerCase().includes(query)) return;
+
+                let total = 0;
+                acc.transactions.forEach(tx => {
+                    const eff = getTxEffectiveAmount(tx);
+                    const effType = getTxEffectiveType(tx);
+                    if (effType === 'in') total += eff;
+                    else total -= eff;
+                });
+
+                const colorClass = total >= 0 ? 'text-green' : 'text-red';
+                const card = document.createElement('div');
+                card.className = 'account-card';
+                card.onclick = () => openAccount(acc.id);
+                card.innerHTML = `
+                    <span class="account-date">${acc.date}</span>
+                    <span class="account-name">${acc.name}</span>
+                    <span class="account-balance ${colorClass}">${total}</span>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        function goHome() {
+            currentAccountId = null;
+            activeSubParentId = null;
+            showScreen('home-screen');
+            renderAccounts();
+        }
+
+        function exitApp() {
+            persistUiState(getCurrentActiveScreenId());
+            if (appData.password) {
+                isUnlockedSession = false;
+                document.getElementById('unlock-pass-input').value = '';
+                showScreen('lock-screen', false);
+            } else {
+                alert('تم حفظ جميع البيانات بأمان.');
+            }
+        }
+
+        function openAccount(id) {
+            currentAccountId = id;
+            filterCategory = 'ALL';
+            filterMovement = 'ALL';
+            updateFilterLabels();
+            
+            const acc = appData.accounts.find(a => a.id === id);
+            document.getElementById('current-account-title').innerText = acc.name;
+            showScreen('transactions-screen');
+            renderTransactions();
+        }
+
+        function deleteCurrentAccount() {
+            if (confirm('هل أنت متأكد من حذف ملف الحسابات هذا بالكامل؟')) {
+                appData.accounts = appData.accounts.filter(a => a.id !== currentAccountId);
+                saveData();
+                goHome();
+            }
+        }
+
+        function updateFilterLabels() {
+            document.getElementById('btn-cat-label').innerText = filterCategory === 'ALL' ? 'الكل' : filterCategory;
+            
+            let movText = 'الكل';
+            if (filterMovement === 'in') movText = 'له (وارد)';
+            if (filterMovement === 'out') movText = 'عليه (منصرف)';
+            document.getElementById('btn-type-label').innerText = movText;
+        }
+
+        function openCategoryFilterModal() {
+            const container = document.getElementById('cat-filter-options');
+            container.innerHTML = `<div class="modal-list-item" style="font-weight:bold;" onclick="selectCategoryFilter('ALL')">الكل</div>`;
+            appData.categories.forEach(cat => {
+                const div = document.createElement('div');
+                div.className = 'modal-list-item';
+                div.textContent = cat;
+                div.onclick = () => selectCategoryFilter(cat);
+                container.appendChild(div);
+            });
+            document.getElementById('cat-filter-modal').classList.add('show');
+        }
+
+        function selectCategoryFilter(cat) {
+            filterCategory = cat;
+            updateFilterLabels();
+            closeModals();
+            renderTransactions();
+        }
+
+        function cycleMovementFilter() {
+            if (filterMovement === 'ALL') filterMovement = 'in';
+            else if (filterMovement === 'in') filterMovement = 'out';
+            else filterMovement = 'ALL';
+            
+            updateFilterLabels();
+            renderTransactions();
+        }
+
+        function renderTransactions() {
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            if (!acc) return;
+
+            const list = document.getElementById('transactions-list');
+            list.innerHTML = '';
+
+            let filtered = acc.transactions.filter(tx => {
+                const matchCat = (filterCategory === 'ALL' || tx.category === filterCategory);
+                const matchMov = (filterMovement === 'ALL' || tx.type === filterMovement);
+                return matchCat && matchMov;
+            });
+
+            let runningBalance = 0;
+            let filteredGrossOps = 0;
+
+            const enriched = filtered.map((tx) => {
+                const val = getTxEffectiveAmount(tx);
+                const effType = getTxEffectiveType(tx);
+                filteredGrossOps += val;
+                if (filterMovement === 'in') {
+                    runningBalance += val;
+                } else if (filterMovement === 'out') {
+                    runningBalance -= val;
+                } else {
+                    const signed = effType === 'in' ? val : -val;
+                    runningBalance += signed;
+                }
+                return { ...tx, effectiveAmount: val, effectiveType: effType, subCount: (tx.subTransactions || []).length, cumulative: runningBalance };
+            });
+
+            let overallAccountBalance = 0;
+            acc.transactions.forEach(tx => {
+                if (filterCategory !== 'ALL' && tx.category !== filterCategory) return;
+                const val = getTxEffectiveAmount(tx);
+                const effType = getTxEffectiveType(tx);
+                overallAccountBalance += (effType === 'in' ? val : -val);
+            });
+
+            const sumLabel = document.getElementById('summary-label');
+            const sumVal = document.getElementById('summary-value');
+
+            if (filterMovement === 'in') {
+                sumLabel.innerText = filterCategory === 'ALL' ? 'الرصيد' : `الرصيد (${filterCategory})`;
+                sumVal.innerText = `+${filteredGrossOps}`;
+                sumVal.className = 'summary-amount text-green';
+            } else if (filterMovement === 'out') {
+                sumLabel.innerText = filterCategory === 'ALL' ? 'الرصيد' : `الرصيد (${filterCategory})`;
+                sumVal.innerText = filteredGrossOps > 0 ? `-${filteredGrossOps}` : '0';
+                sumVal.className = 'summary-amount text-red';
+            } else {
+                sumLabel.innerText = filterCategory === 'ALL' ? 'الرصيد' : `الرصيد (${filterCategory})`;
+                sumVal.innerText = overallAccountBalance;
+                sumVal.className = overallAccountBalance >= 0 ? 'summary-amount text-green' : 'summary-amount text-red';
+            }
+
+            [...enriched].reverse().forEach(tx => {
+                const opColorClass = tx.effectiveType === 'in' ? 'text-green' : 'text-red';
+                const balColorClass = tx.cumulative >= 0 ? 'bal-pos' : 'bal-neg';
+                const signedAmountText = tx.effectiveType === 'in' ? `+${tx.effectiveAmount}` : `-${tx.effectiveAmount}`;
+                const card = document.createElement('div');
+                card.className = 'tx-card';
+                card.innerHTML = `
+                    <div class="tx-row-1">${tx.desc || (tx.effectiveType === 'in' ? 'وارد (له)' : 'منصرف (عليه)')}</div>
+                    <div class="tx-row-2">
+                        <span class="tx-col-amount ${opColorClass}">${signedAmountText}</span>
+                        <span class="tx-col-date">${tx.date}</span>
+                        <span class="tx-col-cat">${tx.category}</span>
+                        <span class="tx-col-bal ${balColorClass}">${tx.cumulative}</span>
+                    </div>
+                `;
+                attachLongPressToCard(card, tx.id, false);
+                list.appendChild(card);
+            });
+        }
+
+        function openTxForm(type, txToEdit = null, fromSub = false) {
+            currentTxType = type;
+            isSubContextForm = Boolean(fromSub);
+            editingTxId = txToEdit ? txToEdit.id : null;
+
+            const title = document.getElementById('tx-form-title');
+            const prefix = isSubContextForm ? ' (حساب فرعي)' : '';
+            if (txToEdit) {
+                title.innerText = (type === 'in' ? 'تعديل وارد' : 'تعديل منصرف') + prefix;
+            } else {
+                title.innerText = (type === 'in' ? 'إضافة وارد (له)' : 'إضافة منصرف (عليه)') + prefix;
+            }
+
+            const catSelect = document.getElementById('tx-category');
+            catSelect.innerHTML = '';
+            appData.categories.forEach(c => {
+                catSelect.innerHTML += `<option value="${c}">${c}</option>`;
+            });
+
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            const parentTx = isSubContextForm && acc ? acc.transactions.find(t => t.id === activeSubParentId) : null;
+
+            if (txToEdit) {
+                document.getElementById('tx-amount').value = txToEdit.amount;
+                document.getElementById('tx-desc').value = txToEdit.desc;
+                document.getElementById('tx-category').value = txToEdit.category || (parentTx ? parentTx.category : appData.categories[0]);
+                const parts = txToEdit.date.split('/');
+                if (parts.length === 3) {
+                    document.getElementById('tx-date').value = `${parts[2]}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}`;
+                }
+            } else {
+                document.getElementById('tx-amount').value = '';
+                document.getElementById('tx-desc').value = '';
+                if (isSubContextForm && parentTx) {
+                    document.getElementById('tx-category').value = parentTx.category;
+                } else {
+                    document.getElementById('tx-category').value = filterCategory !== 'ALL' ? filterCategory : appData.categories[0];
+                }
+                document.getElementById('tx-date').valueAsDate = new Date();
+            }
+
+            calcClear();
+            showScreen('tx-form-screen');
+        }
+
+        function closeTxForm() {
+            if (isSubContextForm && activeSubParentId) {
+                isSubContextForm = false;
+                editingTxId = null;
+                showScreen('sub-account-screen');
+                renderSubAccountScreen();
+            } else {
+                isSubContextForm = false;
+                editingTxId = null;
+                showScreen('transactions-screen');
+                renderTransactions();
+            }
+        }
+
+        function saveTransaction() {
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            if (isNaN(amount) || amount <= 0) {
+                return alert('الرجاء إدخال مبلغ صحيح أكبر من الصفر');
+            }
+
+            const desc = document.getElementById('tx-desc').value.trim();
+            const category = document.getElementById('tx-category').value;
+            const rawDate = document.getElementById('tx-date').value;
+            
+            let formattedDate = new Date().toLocaleDateString('en-GB');
+            if (rawDate) {
+                const d = rawDate.split('-');
+                formattedDate = `${parseInt(d[2])}/${parseInt(d[1])}/${d[0]}`;
+            }
+
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            if (!acc) return;
+
+            if (isSubContextForm && activeSubParentId) {
+                const parentTx = acc.transactions.find(t => t.id === activeSubParentId);
+                if (!parentTx) return;
+                if (!Array.isArray(parentTx.subTransactions)) parentTx.subTransactions = [];
+
+                if (editingTxId) {
+                    const idx = parentTx.subTransactions.findIndex(s => s.id === editingTxId);
+                    if (idx !== -1) {
+                        parentTx.subTransactions[idx] = {
+                            ...parentTx.subTransactions[idx],
+                            type: currentTxType,
+                            amount: amount,
+                            desc: desc,
+                            category: category,
+                            date: formattedDate
+                        };
+                    }
+                } else {
+                    parentTx.subTransactions.push({
+                        id: Date.now().toString(),
+                        type: currentTxType,
+                        amount: amount,
+                        desc: desc,
+                        category: category,
+                        date: formattedDate
+                    });
+                }
+            } else {
+                if (editingTxId) {
+                    const idx = acc.transactions.findIndex(t => t.id === editingTxId);
+                    if (idx !== -1) {
+                        acc.transactions[idx] = {
+                            ...acc.transactions[idx],
+                            type: currentTxType,
+                            amount: amount,
+                            desc: desc,
+                            category: category,
+                            date: formattedDate
+                        };
+                    }
+                } else {
+                    acc.transactions.push({
+                        id: Date.now().toString(),
+                        type: currentTxType,
+                        amount: amount,
+                        desc: desc,
+                        category: category,
+                        date: formattedDate,
+                        subTransactions: []
+                    });
+                }
+            }
+
+            saveData();
+            closeTxForm();
+        }
+
+        function openTxOptions(txId, isSubItem = false) {
+            selectedTxId = txId;
+            isSubContextForm = Boolean(isSubItem);
+            const openSubBtn = document.getElementById('modal-open-sub-item');
+            if (openSubBtn) {
+                openSubBtn.style.display = isSubItem ? 'none' : 'block';
+            }
+            document.getElementById('tx-options-modal').classList.add('show');
+        }
+
+        function editSelectedTx() {
+            const wasSub = isSubContextForm;
+            closeModals();
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            if (!acc) return;
+
+            if (wasSub && activeSubParentId) {
+                const parentTx = acc.transactions.find(t => t.id === activeSubParentId);
+                const subTx = parentTx && (parentTx.subTransactions || []).find(s => s.id === selectedTxId);
+                if (subTx) {
+                    openTxForm(subTx.type, subTx, true);
+                }
+            } else {
+                const tx = acc.transactions.find(t => t.id === selectedTxId);
+                if (tx) {
+                    openTxForm(tx.type, tx, false);
+                }
+            }
+        }
+
+        function deleteSelectedTx() {
+            const wasSub = isSubContextForm;
+            closeModals();
+            if (confirm('هل تريد حذف هذه العملية؟')) {
+                const acc = appData.accounts.find(a => a.id === currentAccountId);
+                if (!acc) return;
+
+                if (wasSub && activeSubParentId) {
+                    const parentTx = acc.transactions.find(t => t.id === activeSubParentId);
+                    if (parentTx && Array.isArray(parentTx.subTransactions)) {
+                        parentTx.subTransactions = parentTx.subTransactions.filter(s => s.id !== selectedTxId);
+                        saveData();
+                        renderSubAccountScreen();
+                    }
+                } else {
+                    acc.transactions = acc.transactions.filter(t => t.id !== selectedTxId);
+                    saveData();
+                    renderTransactions();
+                }
+            }
+        }
+
+        function calcInput(val) {
+            calcExpression += val;
+            document.getElementById('calc-display').innerText = calcExpression;
+        }
+        function calcClear() {
+            calcExpression = '';
+            document.getElementById('calc-display').innerText = '0';
+        }
+        function calcBackspace() {
+            calcExpression = calcExpression.slice(0, -1);
+            document.getElementById('calc-display').innerText = calcExpression || '0';
+        }
+        function calcEqual() {
+            try {
+                if (!calcExpression) return;
+                const result = Function('"use strict";return (' + calcExpression + ')')();
+                if (!isNaN(result) && isFinite(result)) {
+                    const rounded = Math.round(result * 100) / 100;
+                    document.getElementById('calc-display').innerText = rounded;
+                    document.getElementById('tx-amount').value = rounded;
+                    calcExpression = rounded.toString();
+                }
+            } catch (e) {
+                document.getElementById('calc-display').innerText = 'خطأ';
+                calcExpression = '';
+            }
+        }
+
+        function exportToExcel() {
+            const acc = appData.accounts.find(a => a.id === currentAccountId);
+            if (!acc) return;
+
+            let filtered = acc.transactions.filter(tx => {
+                const matchCat = (filterCategory === 'ALL' || tx.category === filterCategory);
+                const matchMov = (filterMovement === 'ALL' || tx.type === filterMovement);
+                return matchCat && matchMov;
+            });
+
+            if (filtered.length === 0) return alert('لا توجد عمليات لتصديرها');
+
+            let csvContent = "\uFEFF";
+            csvContent += "الرقم,التفاصيل,النوع,المبلغ,التاريخ,المجال,المبلغ التراكمي\n";
+
+            let running = 0;
+            filtered.forEach((tx, idx) => {
+                const val = getTxEffectiveAmount(tx);
+                if (filterMovement === 'in' || filterMovement === 'out') {
+                    running += val;
+                } else {
+                    running += (tx.type === 'in' ? val : -val);
+                }
+                const typeName = tx.type === 'in' ? 'وارد (له)' : 'منصرف (عليه)';
+                const safeDesc = `"${(tx.desc || '').replace(/"/g, '""')}"`;
+                csvContent += `${idx + 1},${safeDesc},${typeName},${val},${tx.date},${tx.category},${running}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const safeAccName = acc.name.replace(/[\\/:*?"<>|]/g, '_');
+            const fileName = `${safeAccName}_${filterCategory}_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.csv`;
+            saveOrShareFile(blob, fileName, 'text/csv;charset=utf-8;');
+        }
+
+        const EXPORT_FOLDER_NAME = 'المحاسب الشخصي 1';
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const result = String(reader.result || '');
+                    const comma = result.indexOf(',');
+                    resolve(comma >= 0 ? result.slice(comma + 1) : result);
+                };
+                reader.onerror = () => reject(reader.error || new Error('تعذر قراءة الملف'));
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        function getCapacitorFilesystem() {
+            const cap = window.Capacitor;
+            if (!cap) return null;
+
+            if (cap.Plugins && cap.Plugins.Filesystem) return cap.Plugins.Filesystem;
+            if (typeof cap.registerPlugin === 'function') {
+                try { return cap.registerPlugin('Filesystem'); } catch (e) {}
+            }
+            return null;
+        }
+
+        async function tryWriteCapacitorDir(fsPlugin, base64Data, filename, directoryName) {
+            await fsPlugin.mkdir({
+                path: EXPORT_FOLDER_NAME,
+                directory: directoryName,
+                recursive: true
+            }).catch(() => {});
+
+            return await fsPlugin.writeFile({
+                path: `${EXPORT_FOLDER_NAME}/${filename}`,
+                data: base64Data,
+                directory: directoryName,
+                recursive: true
+            });
+        }
+
+        async function saveOrShareFile(blob, filename, mimeType) {
+            const safeMime = mimeType || blob.type || 'application/octet-stream';
+            const fsPlugin = getCapacitorFilesystem();
+
+            if (fsPlugin && typeof fsPlugin.writeFile === 'function') {
+                try {
+                    const base64Data = await blobToBase64(blob);
+                    let savedInfo = null;
+                    let usedFolder = `Documents/${EXPORT_FOLDER_NAME}`;
+                    try {
+                        savedInfo = await tryWriteCapacitorDir(fsPlugin, base64Data, filename, 'DOCUMENTS');
+                    } catch (e1) {
+                        usedFolder = `Download/${EXPORT_FOLDER_NAME}`;
+                        savedInfo = await tryWriteCapacitorDir(fsPlugin, base64Data, filename, 'EXTERNAL_STORAGE');
+                    }
+
+                    const fullUri = (savedInfo && savedInfo.uri) ? `\nالمسار: ${savedInfo.uri}` : '';
+                    alert(
+                        `تم حفظ الملف في مدير الملفات بنجاح.\n` +
+                        `المجلد: ${usedFolder}\n` +
+                        `الملف: ${filename}${fullUri}`
+                    );
+                    return savedInfo;
+                } catch (saveErr) {
+                    console.warn('تعذر الحفظ المباشر عبر Filesystem:', saveErr);
+                }
+            }
+
+            try {
+                const file = new File([blob], filename, { type: safeMime });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        files: [file],
+                        title: `${EXPORT_FOLDER_NAME} - ${filename}`,
+                        text: `ملف ${filename} من تطبيق المحاسب الشخصي.`
+                    });
+                    return;
+                }
+            } catch (shareErr) {
+                if (shareErr && shareErr.name === 'AbortError') return;
+            }
+
+            try {
+                downloadBlob(blob, filename);
+                alert(
+                    `تم بدء تحميل الملف.\n` +
+                    `إذا لم يظهر في مدير الملفات، فذلك لأن البيئة الحالية لا تدعم حفظ الملفات مباشرة بدون إضافة Filesystem في الـ APK.`
+                );
+            } catch (dlErr) {
+                alert('تعذر تصدير الملف في هذه البيئة.');
+            }
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, 2500);
+        }
+
+        function openSettings() {
+            showScreen('settings-screen');
+        }
+
+        function openCategoriesScreen() {
+            showScreen('categories-screen');
+            renderCategories();
+        }
+
+        function renderCategories() {
+            const list = document.getElementById('categories-list');
+            list.innerHTML = '';
+            appData.categories.forEach((cat, idx) => {
+                const card = document.createElement('div');
+                card.className = 'account-card';
+
+                const numSpan = document.createElement('span');
+                numSpan.textContent = String(idx + 1);
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'account-name';
+                nameSpan.textContent = cat;
+
+                card.appendChild(numSpan);
+                card.appendChild(nameSpan);
+
+                if (cat !== 'General') {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'icon-btn text-red';
+                    delBtn.textContent = '🗑️';
+                    delBtn.onclick = () => deleteCategory(cat);
+                    card.appendChild(delBtn);
+                } else {
+                    card.appendChild(document.createElement('span'));
+                }
+
+                list.appendChild(card);
+            });
+        }
+
+        function openNewCategoryModal() {
+            document.getElementById('new-cat-name').value = '';
+            document.getElementById('new-cat-modal').classList.add('show');
+            setTimeout(() => document.getElementById('new-cat-name').focus(), 100);
+        }
+
+        function createCategory() {
+            const name = document.getElementById('new-cat-name').value.trim();
+            if (!name) return alert('الرجاء إدخال اسم المجال');
+            if (!appData.categories.includes(name)) {
+                appData.categories.push(name);
+                saveData();
+            }
+            closeModals();
+            renderCategories();
+        }
+
+        function deleteCategory(cat) {
+            if (confirm(`حذف المجال "${cat}"؟`)) {
+                appData.categories = appData.categories.filter(c => c !== cat);
+                saveData();
+                renderCategories();
+            }
+        }
+
+        function openBackupModal() {
+            document.getElementById('backup-modal').classList.add('show');
+        }
+
+        function exportBackup() {
+            const jsonStr = JSON.stringify(appData, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const fileName = `نسخة_المحاسب_${new Date().toLocaleDateString('en-GB').replace(/\//g,'-')}.json`;
+            saveOrShareFile(blob, fileName, 'application/json');
+        }
+
+        function importBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && Array.isArray(imported.accounts)) {
+                        appData = imported;
+                        saveData();
+                        closeModals();
+                        alert('تمت استعادة النسخة الاحتياطية بنجاح!');
+                        goHome();
+                    } else {
+                        alert('ملف النسخة الاحتياطية غير صالح');
+                    }
+                } catch (err) {
+                    alert('حدث خطأ أثناء قراءة الملف');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function clearAllData() {
+            if (confirm('تحذير: سيتم مسح جميع الحسابات والعمليات نهائياً! هل أنت متأكد؟')) {
+                appData = { password: appData.password, categories: ["General"], accounts: [] };
+                saveData();
+                alert('تم مسح جميع البيانات');
+                goHome();
+            }
+        }
+    </script>
+</body>
+</html>
